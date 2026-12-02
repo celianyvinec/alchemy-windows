@@ -1,0 +1,43 @@
+name: Build Windows (.exe)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Si le dépôt contient le projet en .zip (ex. alchemy-windows.zip), on le décompresse.
+      - name: Find or unzip the project
+        shell: bash
+        run: |
+          if [ ! -f package.json ] && ls *.zip >/dev/null 2>&1; then
+            unzip -q -o "$(ls *.zip | head -n1)"
+          fi
+          DIR=$(dirname "$(find . -name package.json -not -path './.git/*' -not -path '*/node_modules/*' | head -n1)")
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "Projet trouvé dans : $DIR"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm install
+
+      - name: Build the Windows app
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npx electron-builder --win --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alchemy-windows
+          path: |
+            ${{ env.PROJECT_DIR }}/dist/*.exe
